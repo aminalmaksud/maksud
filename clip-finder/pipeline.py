@@ -267,6 +267,9 @@ def download_items(project, items, settings, log, progress):
             log("  saved ✓")
         except Exception as e:
             log(f"  failed: {e}")
+            if "confirm you" in str(e) and "bot" in str(e):
+                log("  → YouTube wants a login. Open Settings → 'Use browser login' and pick the "
+                    "browser where you're signed in to YouTube (Chrome or Firefox are easiest), then retry.")
             done.append({"scene": scene["title"], "url": video["url"], "ok": False, "error": str(e)})
         progress(n, 0)
 
