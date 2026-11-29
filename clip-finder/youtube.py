@@ -95,7 +95,7 @@ def _norm(s):
     return re.sub(r"[^\w\s]", "", s.lower()).split()
 
 
-def find_quote(transcript, quote, min_ratio=0.72):
+def find_quote(transcript, quote, min_ratio=0.78):
     """Fuzzy-match a spoken line against the transcript.
 
     Returns (start, end) seconds, or None if nothing matches well enough."""
@@ -109,7 +109,9 @@ def find_quote(transcript, quote, min_ratio=0.72):
             if len(chunk) < span:
                 break
             words = _norm(" ".join(t for _, t in chunk))
-            ratio = difflib.SequenceMatcher(None, q, words).ratio()
+            sm = difflib.SequenceMatcher(None, q, words, autojunk=False)
+            # Share of the quote's words found in order; tiny penalty for longer spans.
+            ratio = sum(b.size for b in sm.get_matching_blocks()) / len(q) - span * 0.01
             if ratio > best[0]:
                 end_idx = i + span
                 end = transcript[end_idx][0] if end_idx < len(transcript) else chunk[-1][0] + 4
