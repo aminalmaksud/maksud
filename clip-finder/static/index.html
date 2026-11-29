@@ -1,0 +1,366 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clip Finder</title>
+<style>
+  :root {
+    --bg: #111214; --panel: #1a1c20; --panel2: #22252b; --line: #2e323a;
+    --text: #e9eaee; --dim: #9aa0ab; --accent: #e0b354; --accent-ink: #1a1408;
+    --ok: #5fc48a; --bad: #e3675b; --radius: 10px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f3f0; --panel: #ffffff; --panel2: #f1efea; --line: #dedad2;
+            --text: #1d1d1f; --dim: #6b6b70; --accent: #a8771b; --accent-ink: #fff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Bengali", sans-serif; }
+  header { display: flex; align-items: center; gap: 14px; padding: 14px 22px;
+           border-bottom: 1px solid var(--line); position: sticky; top: 0; background: var(--bg); z-index: 5; }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
+  header .status { margin-left: auto; display: flex; gap: 10px; color: var(--dim); font-size: 12px; flex-wrap: wrap; }
+  .pill { padding: 2px 8px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); }
+  .pill.ok::before { content: "● "; color: var(--ok); }
+  .pill.bad::before { content: "● "; color: var(--bad); }
+  main { max-width: 1180px; margin: 0 auto; padding: 22px; display: grid; gap: 18px; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  h2 { font-size: 15px; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
+  h2 .n { width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+          display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; }
+  textarea, input, select { width: 100%; background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+          border-radius: 8px; padding: 9px 11px; font: inherit; }
+  textarea { min-height: 170px; resize: vertical; }
+  label { font-size: 12px; color: var(--dim); display: block; margin: 0 0 4px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 200px; }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+           padding: 8px 14px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--dim); }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .hint { color: var(--dim); font-size: 12px; }
+  .hidden { display: none !important; }
+  .scene { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 10px; background: var(--panel2); }
+  .scene .head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .scene .num { color: var(--accent); font-weight: 700; min-width: 26px; }
+  .scene input, .scene textarea { background: var(--panel); }
+  .scene textarea { min-height: 54px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .cands { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin-top: 10px; }
+  .cand { border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel); cursor: pointer; position: relative; }
+  .cand.sel { border-color: var(--accent); }
+  .cand img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #000; }
+  .cand .meta { padding: 8px 9px; font-size: 12px; }
+  .cand .t { font-weight: 600; font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cand .why { color: var(--dim); margin-top: 4px; }
+  .cand .badge { position: absolute; top: 6px; left: 6px; background: rgba(0,0,0,.75); color: #fff; font-size: 11px;
+                 padding: 2px 7px; border-radius: 6px; }
+  .cand .dur { position: absolute; top: 6px; right: 6px; background: rgba(0,0,0,.75); color: #fff; font-size: 11px; padding: 2px 6px; border-radius: 6px; }
+  .cand a { color: var(--accent); text-decoration: none; }
+  .log { background: #0b0c0d; color: #cfd3da; font: 12px/1.5 ui-monospace, Menlo, monospace; border-radius: 8px;
+         padding: 10px 12px; max-height: 220px; overflow: auto; white-space: pre-wrap; margin-top: 12px; }
+  .bar { height: 6px; background: var(--panel2); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .bar > div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+  .err { color: var(--bad); margin-top: 8px; }
+  dialog { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; width: min(620px, 94vw); padding: 20px; }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .settings-grid .full { grid-column: 1 / -1; }
+  @media (max-width: 700px) { .grid2, .settings-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Clip Finder</h1>
+  <div class="status" id="status"></div>
+  <button id="openSettings">Settings</button>
+</header>
+
+<main>
+  <!-- STEP 1 -->
+  <section>
+    <h2><span class="n">1</span> What footage do you need?</h2>
+    <div class="row" style="margin-bottom:10px">
+      <div class="grow"><label>Project name (folder name)</label>
+        <input id="project" placeholder="e.g. Silmarillion Ep 3"></div>
+    </div>
+    <label>Paste your script (Bangla or English), a scene list, or just describe one scene</label>
+    <textarea id="script" placeholder="Examples:
+• Gandalf facing the Balrog on the bridge of Khazad-dûm
+• The moment Boromir dies defending Merry and Pippin
+• Or paste your whole Bangla script and let the AI pick out the visual moments"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="planBtn">Plan scenes</button>
+      <button id="directBtn" title="Skip the AI planning: each line becomes one scene">Use each line as a scene</button>
+      <span class="hint">The AI turns this into scenes + YouTube search queries. You can edit them before searching.</span>
+    </div>
+    <div class="err" id="planErr"></div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section id="step2" class="hidden">
+    <h2><span class="n">2</span> Scenes <span class="hint" style="font-weight:400">— edit anything, then search</span></h2>
+    <div id="scenes"></div>
+    <div class="row">
+      <button id="addScene">+ Add scene</button>
+      <button class="primary" id="findBtn">Find clips on YouTube</button>
+    </div>
+    <div class="err" id="findErr"></div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section id="step3" class="hidden">
+    <h2><span class="n">3</span> Pick clips <span class="hint" style="font-weight:400">— AI picks are pre-selected; click to toggle</span></h2>
+    <div id="results"></div>
+    <div class="row" style="margin-top:12px">
+      <label style="display:flex;gap:6px;align-items:center;margin:0;color:var(--text);font-size:13px">
+        <input type="checkbox" id="trim" checked style="width:auto"> Trim long videos to just the moment
+      </label>
+      <button class="primary" id="dlBtn">Download selected</button>
+      <span class="hint" id="selCount"></span>
+    </div>
+  </section>
+
+  <!-- PROGRESS -->
+  <section id="progress" class="hidden">
+    <h2 id="progTitle">Working…</h2>
+    <div class="bar"><div id="bar"></div></div>
+    <div class="log" id="log"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="openFolder" class="hidden">Open folder in Finder</button>
+    </div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <h2 style="margin-top:0">Settings</h2>
+  <div class="settings-grid">
+    <div class="full"><label>AI that reads scripts and picks clips</label>
+      <select id="s_provider">
+        <option value="ollama">Local model (Ollama): free, private, runs on your Mac</option>
+        <option value="claude">Claude API: better results, best for Bangla scripts (paid per use)</option>
+      </select></div>
+    <div class="ollama-only"><label>Ollama model</label><input id="s_ollama_model"></div>
+    <div class="ollama-only"><label>Ollama address</label><input id="s_ollama_url"></div>
+    <div class="claude-only full"><label>Claude API key</label><input id="s_claude_api_key" type="password" placeholder="sk-ant-..."></div>
+    <div class="claude-only"><label>Claude model</label><input id="s_claude_model"></div>
+    <div class="full"><label>Save clips to</label><input id="s_output_dir"></div>
+    <div><label>Results checked per search</label><input id="s_results_per_query" type="number" min="3" max="25"></div>
+    <div><label>AI picks per scene</label><input id="s_picks_per_scene" type="number" min="1" max="8"></div>
+    <div><label>Max clip length when trimming (seconds)</label><input id="s_max_clip_seconds" type="number" min="10" max="900"></div>
+    <div><label>Max video quality</label>
+      <select id="s_max_height"><option>720</option><option>1080</option><option>1440</option><option>2160</option></select></div>
+    <div><label>Caption language for finding moments</label><input id="s_caption_lang"></div>
+    <div><label>Use browser login if YouTube blocks you</label>
+      <select id="s_cookies_browser">
+        <option value="none">Don't use</option><option>chrome</option><option>safari</option>
+        <option>firefox</option><option>brave</option><option>edge</option></select></div>
+  </div>
+  <div class="row" style="margin-top:16px;justify-content:flex-end">
+    <button id="closeSettings">Cancel</button>
+    <button class="primary" id="saveSettings">Save</button>
+  </div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let scenes = [];     // [{title, description, source, quote, search_queries}]
+let results = [];    // [{scene, candidates:[...]}]
+let lastFolder = null;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {
+    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function fmtDur(s) { if (!s) return ""; s = Math.round(s); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" + String(x).padStart(2,"0"); }
+function fmtViews(v) { if (!v) return ""; return v >= 1e6 ? (v/1e6).toFixed(1)+"M views" : v >= 1e3 ? Math.round(v/1e3)+"K views" : v+" views"; }
+
+// ---------- status ----------
+async function refreshStatus() {
+  try {
+    const s = await api("/api/status");
+    const p = (ok, t) => `<span class="pill ${ok ? "ok" : "bad"}">${t}</span>`;
+    $("status").innerHTML =
+      (s.provider === "claude" ? p(s.claude_key, "Claude " + (s.claude_key ? "ready" : "needs key"))
+                               : p(s.ollama_running, s.ollama_running ? "Ollama running" : "Ollama not running")) +
+      p(s.ffmpeg, "ffmpeg") + p(s.deno, "deno");
+  } catch (e) {}
+}
+
+// ---------- job runner ----------
+async function runJob(path, body, title) {
+  $("progress").classList.remove("hidden");
+  $("openFolder").classList.add("hidden");
+  $("progTitle").textContent = title;
+  $("log").textContent = ""; $("bar").style.width = "3%";
+  const { job } = await api(path, body);
+  while (true) {
+    await new Promise(r => setTimeout(r, 700));
+    const j = await api("/api/job/" + job);
+    $("log").textContent = j.log.join("\n"); $("log").scrollTop = 1e9;
+    const pr = j.progress || {};
+    if (pr.total) $("bar").style.width = Math.max(3, ((pr.done + (pr.pct || 0) / 100) / pr.total) * 100) + "%";
+    if (j.status === "done") { $("bar").style.width = "100%"; $("progTitle").textContent = title.replace("…", "") + " — done"; return j.result; }
+    if (j.status === "error") { $("progTitle").textContent = "Something went wrong"; throw new Error(j.error); }
+  }
+}
+
+function busy(btn, on) { btn.disabled = on; }
+
+// ---------- step 1 ----------
+$("planBtn").onclick = async () => {
+  $("planErr").textContent = "";
+  const script = $("script").value.trim();
+  if (!script) { $("planErr").textContent = "Paste a script or describe a scene first."; return; }
+  busy($("planBtn"), true);
+  try {
+    const r = await runJob("/api/plan", { script }, "Planning scenes…");
+    scenes = r.scenes; renderScenes();
+    $("step2").classList.remove("hidden"); $("step2").scrollIntoView({ behavior: "smooth" });
+  } catch (e) { $("planErr").textContent = e.message; }
+  busy($("planBtn"), false);
+};
+
+$("directBtn").onclick = () => {
+  const lines = $("script").value.split("\n").map(l => l.replace(/^[\s•\-*\d.)]+/, "").trim()).filter(Boolean);
+  if (!lines.length) { $("planErr").textContent = "Write at least one line."; return; }
+  scenes = lines.map(l => ({ title: l.slice(0, 60), description: l, source: "", quote: "", search_queries: [l, l + " scene", l + " clip HD"] }));
+  renderScenes(); $("step2").classList.remove("hidden"); $("step2").scrollIntoView({ behavior: "smooth" });
+};
+
+// ---------- step 2 ----------
+function renderScenes() {
+  $("scenes").innerHTML = scenes.map((s, i) => `
+    <div class="scene" data-i="${i}">
+      <div class="head"><span class="num">${i + 1}</span>
+        <input data-k="title" value="${esc(s.title)}" placeholder="Scene title">
+        <button data-del="${i}" title="Remove">✕</button></div>
+      <textarea data-k="description" placeholder="What should be on screen">${esc(s.description)}</textarea>
+      <div class="grid2">
+        <div><label>From (movie / show)</label><input data-k="source" value="${esc(s.source)}"></div>
+        <div><label>Spoken line (helps find the exact moment)</label><input data-k="quote" value="${esc(s.quote)}"></div>
+      </div>
+      <div style="margin-top:8px"><label>YouTube searches (one per line)</label>
+        <textarea data-k="search_queries" style="min-height:60px">${esc(s.search_queries.join("\n"))}</textarea></div>
+    </div>`).join("");
+}
+$("scenes").addEventListener("input", (e) => {
+  const box = e.target.closest(".scene"), k = e.target.dataset.k;
+  if (!box || !k) return;
+  const s = scenes[+box.dataset.i];
+  s[k] = k === "search_queries" ? e.target.value.split("\n").map(x => x.trim()).filter(Boolean) : e.target.value;
+});
+$("scenes").addEventListener("click", (e) => {
+  if (e.target.dataset.del !== undefined) { scenes.splice(+e.target.dataset.del, 1); renderScenes(); }
+});
+$("addScene").onclick = () => { scenes.push({ title: "", description: "", source: "", quote: "", search_queries: [] }); renderScenes(); };
+
+$("findBtn").onclick = async () => {
+  $("findErr").textContent = "";
+  scenes.forEach(s => { if (!s.search_queries.length && (s.title || s.description)) s.search_queries = [(s.source + " " + (s.title || s.description)).trim()]; });
+  const todo = scenes.filter(s => s.search_queries.length);
+  if (!todo.length) { $("findErr").textContent = "Add at least one scene with a search."; return; }
+  busy($("findBtn"), true);
+  try {
+    const r = await runJob("/api/find", { scenes: todo }, "Searching YouTube…");
+    results = r.results; renderResults();
+    $("step3").classList.remove("hidden"); $("step3").scrollIntoView({ behavior: "smooth" });
+  } catch (e) { $("findErr").textContent = e.message; }
+  busy($("findBtn"), false);
+};
+
+// ---------- step 3 ----------
+function renderResults() {
+  $("results").innerHTML = results.map((r, i) => `
+    <div class="scene">
+      <div class="head"><span class="num">${i + 1}</span><b>${esc(r.scene.title)}</b>
+        <span class="hint">${esc(r.scene.source)}</span></div>
+      ${r.candidates.length ? "" : `<div class="hint">No results — edit the searches in step 2, or paste a link below.</div>`}
+      <div class="cands">${r.candidates.map((c, j) => `
+        <div class="cand ${c.selected ? "sel" : ""}" data-i="${i}" data-j="${j}">
+          <img src="${esc(c.thumb)}" loading="lazy" alt="">
+          ${c.score != null ? `<span class="badge">${c.recommended ? "★ " : ""}AI ${c.score}/10</span>` : ""}
+          ${c.duration ? `<span class="dur">${fmtDur(c.duration)}</span>` : ""}
+          <div class="meta"><div class="t">${esc(c.title)}</div>
+            <div class="hint">${esc(c.channel)} ${c.views ? "· " + fmtViews(c.views) : ""}</div>
+            ${c.reason ? `<div class="why">${esc(c.reason)}</div>` : ""}
+            <div style="margin-top:4px"><a href="${esc(c.url)}" target="_blank" data-stop="1">Watch on YouTube ↗</a></div>
+          </div>
+        </div>`).join("")}
+      </div>
+      <div class="row" style="margin-top:8px">
+        <input class="grow" data-paste="${i}" placeholder="Or paste a YouTube link you found yourself">
+        <button data-add="${i}">Add</button>
+      </div>
+    </div>`).join("");
+  updateCount();
+}
+$("results").addEventListener("click", async (e) => {
+  if (e.target.dataset.stop) return;
+  if (e.target.dataset.add !== undefined) {
+    const i = +e.target.dataset.add, inp = document.querySelector(`[data-paste="${i}"]`);
+    try { const c = await api("/api/lookup", { url: inp.value }); results[i].candidates.unshift(c); renderResults(); }
+    catch (err) { alert(err.message); }
+    return;
+  }
+  const card = e.target.closest(".cand"); if (!card) return;
+  const c = results[+card.dataset.i].candidates[+card.dataset.j];
+  c.selected = !c.selected; card.classList.toggle("sel", c.selected); updateCount();
+});
+function selectedItems() {
+  const items = [];
+  results.forEach((r, i) => r.candidates.forEach(c => { if (c.selected) items.push({
+    scene_index: i, scene: r.scene, trim: $("trim").checked,
+    video: { id: c.id, title: c.title, channel: c.channel, url: c.url, duration: c.duration } }); }));
+  return items;
+}
+function updateCount() { const n = selectedItems().length; $("selCount").textContent = n + " clip" + (n === 1 ? "" : "s") + " selected"; }
+
+$("dlBtn").onclick = async () => {
+  const items = selectedItems();
+  if (!items.length) { alert("Select at least one clip."); return; }
+  busy($("dlBtn"), true);
+  setTimeout(() => $("progress").scrollIntoView({ behavior: "smooth" }), 100);
+  try {
+    const r = await runJob("/api/download", { project: $("project").value, items }, "Downloading…");
+    lastFolder = r.folder;
+    const ok = r.items.filter(x => x.ok).length;
+    $("log").textContent += `\n\nSaved ${ok}/${r.items.length} clip(s) to:\n${r.folder}\n(credits.csv lists every source link)`;
+    $("openFolder").classList.remove("hidden");
+  } catch (e) { $("log").textContent += "\n\nError: " + e.message; }
+  busy($("dlBtn"), false);
+};
+$("openFolder").onclick = () => api("/api/open", { path: lastFolder }).catch(e => alert(e.message));
+
+// ---------- settings ----------
+const FIELDS = ["provider","ollama_model","ollama_url","claude_api_key","claude_model","output_dir","results_per_query",
+                "picks_per_scene","max_clip_seconds","max_height","caption_lang","cookies_browser"];
+function toggleProvider() {
+  const p = $("s_provider").value;
+  document.querySelectorAll(".ollama-only").forEach(x => x.classList.toggle("hidden", p !== "ollama"));
+  document.querySelectorAll(".claude-only").forEach(x => x.classList.toggle("hidden", p !== "claude"));
+}
+$("s_provider").onchange = toggleProvider;
+$("openSettings").onclick = async () => {
+  const s = await api("/api/settings");
+  FIELDS.forEach(f => { $("s_" + f).value = s[f] ?? ""; });
+  toggleProvider(); $("settings").showModal();
+};
+$("closeSettings").onclick = () => $("settings").close();
+$("saveSettings").onclick = async () => {
+  const body = {}; FIELDS.forEach(f => { const el = $("s_" + f); body[f] = el.type === "number" ? Number(el.value) : el.value; });
+  await api("/api/settings", body); $("settings").close(); refreshStatus();
+};
+
+refreshStatus(); setInterval(refreshStatus, 15000);
+</script>
+</body>
+</html>
