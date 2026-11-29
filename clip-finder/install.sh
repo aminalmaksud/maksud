@@ -33,7 +33,7 @@ PY="$(brew --prefix)/bin/python3.12"
 
 say "Copying app files…"
 mkdir -p "$SUPPORT/app/static"
-cp "$SRC"/app.py "$SRC"/llm.py "$SRC"/pipeline.py "$SRC"/youtube.py "$SRC"/requirements.txt "$SUPPORT/app/"
+cp "$SRC"/app.py "$SRC"/updater.py "$SRC"/llm.py "$SRC"/pipeline.py "$SRC"/youtube.py "$SRC"/requirements.txt "$SUPPORT/app/"
 cp "$SRC"/static/index.html "$SUPPORT/app/static/"
 
 say "Setting up Python environment…"

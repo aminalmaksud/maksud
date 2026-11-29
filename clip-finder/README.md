@@ -10,6 +10,12 @@ Output goes to `~/Movies/Clip Finder/<project>/NN - scene/…mp4`, along with `c
 
 ## Install (on your Mac)
 
+**Easy way (DMG):** download `ClipFinder.dmg` from the repo's **Releases → "Clip Finder (latest build)"**. Open it and drag *Clip Finder* to *Applications*. ffmpeg, deno and yt-dlp are all built in, and yt-dlp updates itself weekly.
+The app isn't signed with a paid Apple Developer ID, so the first time you open it macOS will block it. To allow it, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**. You only have to do this once.
+The DMG is built automatically by `.github/workflows/clip-finder-dmg.yml` on a GitHub Mac (Apple Silicon) every time this folder changes.
+
+**Developer way (Terminal):**
+
 ```bash
 git clone <this repo> && cd maksud/clip-finder
 bash install.sh
@@ -24,7 +30,8 @@ The installer uses Homebrew to install Python, `ffmpeg` (for cutting and merging
 | Cost | Free | Pay per use (a script costs a few cents) |
 | Privacy | Everything stays on your Mac | Script text is sent to Anthropic |
 | Bangla scripts | OK with `qwen2.5:7b`; better with `qwen2.5:14b` if you have 16 GB+ RAM | Best |
-| Setup | `brew install --cask ollama` then `ollama pull qwen2.5:7b` | Paste an API key in Settings |
+| Setup | Install the free Ollama app (ollama.com), then Settings → Download model | Paste an API key in Settings |
+| Size | qwen2.5:3b = 1.9 GB, qwen2.5:7b = 4.7 GB (recommended, 16 GB RAM), qwen2.5:14b = 9 GB | nothing to download |
 
 You can switch between them at any time in **Settings**. If a scene list is already clear, **Use each line as a scene** skips the AI planning step completely.
 

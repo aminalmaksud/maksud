@@ -1,0 +1,86 @@
+name: Build Clip Finder DMG
+
+on:
+  push:
+    branches: [main, claude/wizardly-hamilton-g2sl83]
+    paths: ["clip-finder/**", ".github/workflows/clip-finder-dmg.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to publish the DMG on the "clip-finder-latest" release
+
+jobs:
+  build:
+    runs-on: macos-14   # Apple Silicon
+    defaults:
+      run:
+        working-directory: clip-finder
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Python packages
+        run: pip install -r requirements.txt pywebview pyinstaller imageio-ffmpeg
+
+      - name: Get ffmpeg and deno binaries to bundle
+        run: |
+          mkdir -p bin
+          cp "$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')" bin/ffmpeg
+          curl -fsSL -o deno.zip https://github.com/denoland/deno/releases/latest/download/deno-aarch64-apple-darwin.zip
+          unzip -o deno.zip -d bin && rm deno.zip
+          chmod +x bin/*
+          bin/ffmpeg -version | head -1
+          bin/deno --version
+
+      - name: Build Clip Finder.app
+        run: |
+          pyinstaller --noconfirm --windowed --name "Clip Finder" \
+            --osx-bundle-identifier local.clipfinder \
+            --add-data "static:static" \
+            --add-binary "bin/ffmpeg:bin" --add-binary "bin/deno:bin" \
+            --collect-submodules yt_dlp --collect-all yt_dlp_ejs \
+            --collect-all webview --hidden-import webview.platforms.cocoa \
+            app.py
+          codesign --force --deep --sign - "dist/Clip Finder.app"
+          du -sh "dist/Clip Finder.app"
+
+      - name: Self-test the bundle
+        run: '"dist/Clip Finder.app/Contents/MacOS/Clip Finder" --selftest'
+
+      - name: Real YouTube test (search + trimmed download)
+        continue-on-error: true   # YouTube sometimes blocks cloud IPs; don't fail the build for it
+        env:
+          CLIPFINDER_PORT: "8765"
+          CLIPFINDER_HOME: ${{ runner.temp }}/cfhome
+        run: |
+          "dist/Clip Finder.app/Contents/MacOS/Clip Finder" --headless > app.log 2>&1 &
+          sleep 5
+          python ../.github/scripts/clip_finder_e2e.py http://127.0.0.1:8765 "$RUNNER_TEMP/clips"
+          find "$RUNNER_TEMP/clips" -type f -exec ls -lh {} \;
+          cat app.log
+
+      - name: Make DMG
+        run: |
+          mkdir dmg
+          cp -R "dist/Clip Finder.app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "Clip Finder" -srcfolder dmg -ov -format UDZO ClipFinder.dmg
+          ls -lh ClipFinder.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ClipFinder-dmg
+          path: clip-finder/ClipFinder.dmg
+
+      - name: Publish to the clip-finder-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete clip-finder-latest --yes --cleanup-tag || true
+          gh release create clip-finder-latest ClipFinder.dmg \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "Clip Finder (latest build)" \
+            --notes "Download ClipFinder.dmg, open it, drag Clip Finder to Applications. First launch: if macOS blocks it, go to System Settings → Privacy & Security → Open Anyway. Built from ${GITHUB_SHA::7}."

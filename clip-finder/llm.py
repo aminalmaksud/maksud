@@ -105,6 +105,37 @@ def _claude(settings, system, user, schema, effort):
     return json.loads(text)
 
 
+def pull_model(settings, model, on_status, on_pct):
+    """Ask Ollama to download a model, reporting progress."""
+    base = settings.get("ollama_url", "http://localhost:11434").rstrip("/")
+    req = urllib.request.Request(
+        base + "/api/pull",
+        data=json.dumps({"model": model, "stream": True}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        r = urllib.request.urlopen(req, timeout=7200)
+    except (urllib.error.URLError, ConnectionError) as e:
+        raise LLMError("Ollama isn't running. Install it from ollama.com and open it first.") from e
+    last = None
+    with r:
+        for line in r:
+            if not line.strip():
+                continue
+            d = json.loads(line)
+            if d.get("error"):
+                raise LLMError(f"Ollama: {d['error']}")
+            if d.get("total") and d.get("completed"):
+                on_pct(int(d["completed"] * 100 / d["total"]))
+            status = d.get("status", "")
+            if status and not status.startswith("pulling ") and status != last:
+                on_status(status)
+                last = status
+            elif status.startswith("pulling ") and last != "downloading":
+                on_status("downloading…")
+                last = "downloading"
+
+
 def check_ollama(settings):
     base = settings.get("ollama_url", "http://localhost:11434").rstrip("/")
     try:

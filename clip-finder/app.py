@@ -16,13 +16,23 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+FROZEN = getattr(sys, "frozen", False)  # True inside the DMG-built app
+HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 sys.path.insert(0, str(HERE))
+SUPPORT = Path(os.environ.get("CLIPFINDER_HOME", Path.home() / "Library" / "Application Support" / "ClipFinder"))
+
+# ffmpeg + deno bundled inside the app, then Homebrew (Finder gives apps a bare PATH).
+os.environ["PATH"] = os.pathsep.join(
+    [str(HERE / "bin"), "/opt/homebrew/bin", "/usr/local/bin", os.environ.get("PATH", "")]
+)
+
+import updater  # noqa: E402
+
+if FROZEN:
+    updater.activate(SUPPORT)  # use a newer downloaded yt-dlp if there is one
 
 import llm  # noqa: E402
 import pipeline  # noqa: E402
-
-SUPPORT = Path(os.environ.get("CLIPFINDER_HOME", Path.home() / "Library" / "Application Support" / "ClipFinder"))
 SETTINGS_FILE = SUPPORT / "settings.json"
 DEFAULTS = {
     "provider": "ollama",            # "ollama" (local) or "claude"
@@ -117,11 +127,27 @@ def job_download(job, log, project, items):
     return pipeline.download_items(project, items, load_settings(), log, progress)
 
 
+def job_pull(job, log, model):
+    log(f"Downloading {model} into Ollama…")
+    job["progress"] = {"done": 0, "total": 1, "pct": 0}
+
+    def pct(p):
+        job["progress"] = {"done": 0, "total": 1, "pct": p}
+
+    llm.pull_model(load_settings(), model, log, pct)
+    save_settings({"ollama_model": model, "provider": "ollama"})
+    log("Model ready ✓")
+    return {"model": model}
+
+
 # ------------------------------------------------------------------ http
 def environment_status():
     s = load_settings()
     models = llm.check_ollama(s)
+    want = s.get("ollama_model") or ""
     return {
+        "ollama_model": want,
+        "ollama_model_present": bool(models) and any(m in (want, want + ":latest") for m in models),
         "ffmpeg": bool(shutil.which("ffmpeg")),
         "deno": bool(shutil.which("deno")),
         "ollama_running": models is not None,
@@ -201,6 +227,11 @@ class Handler(BaseHTTPRequestHandler):
             if not items:
                 return self._json({"error": "Select at least one clip."}, 400)
             self._json({"job": start_job(job_download, data.get("project") or "", items)})
+        elif self.path == "/api/ollama/pull":
+            model = (data.get("model") or "").strip()
+            if not model:
+                return self._json({"error": "Type a model name first."}, 400)
+            self._json({"job": start_job(job_pull, model)})
         elif self.path == "/api/lookup":
             # Manually pasted YouTube link -> candidate card.
             import youtube
@@ -244,7 +275,33 @@ def free_port():
         return s.getsockname()[1]
 
 
+def selftest():
+    """Used by the DMG build to check the bundle is complete."""
+    import yt_dlp.version
+    report = {
+        "frozen": FROZEN,
+        "yt_dlp": yt_dlp.version.__version__,
+        "ffmpeg": shutil.which("ffmpeg"),
+        "deno": shutil.which("deno"),
+        "index_html": (HERE / "static" / "index.html").exists(),
+    }
+    try:
+        import webview  # noqa: F401
+        import webview.platforms.cocoa  # noqa: F401
+        report["webview"] = True
+    except Exception as e:
+        report["webview"] = f"missing: {e}"
+    print(json.dumps(report, indent=2))
+    ok = report["ffmpeg"] and report["deno"] and report["index_html"]
+    ok = ok and (report["webview"] is True or sys.platform != "darwin")
+    sys.exit(0 if ok else 1)
+
+
 def main():
+    if "--selftest" in sys.argv:
+        selftest()
+    if FROZEN:
+        updater.update_in_background(SUPPORT)
     port = int(os.environ.get("CLIPFINDER_PORT") or free_port())
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}/"

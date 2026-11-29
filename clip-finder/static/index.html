@@ -142,8 +142,17 @@
         <option value="ollama">Local model (Ollama): free, private, runs on your Mac</option>
         <option value="claude">Claude API: better results, best for Bangla scripts (paid per use)</option>
       </select></div>
-    <div class="ollama-only"><label>Ollama model</label><input id="s_ollama_model"></div>
-    <div class="ollama-only"><label>Ollama address</label><input id="s_ollama_url"></div>
+    <div class="ollama-only full"><label>Local model</label>
+      <div class="row">
+        <select id="s_ollama_model" class="grow">
+          <option value="qwen2.5:3b">qwen2.5:3b (1.9 GB download, fine on 8 GB Macs, weaker with Bangla)</option>
+          <option value="qwen2.5:7b">qwen2.5:7b (4.7 GB download, needs 16 GB RAM, recommended)</option>
+          <option value="qwen2.5:14b">qwen2.5:14b (9 GB download, needs 24–32 GB RAM, best)</option>
+        </select>
+        <button id="pullBtn" type="button">Download model</button>
+      </div>
+      <div class="hint" id="pullStatus" style="margin-top:6px">Needs the free Ollama app from ollama.com installed and open.</div></div>
+    <div class="ollama-only full"><label>Ollama address</label><input id="s_ollama_url"></div>
     <div class="claude-only full"><label>Claude API key</label><input id="s_claude_api_key" type="password" placeholder="sk-ant-..."></div>
     <div class="claude-only"><label>Claude model</label><input id="s_claude_model"></div>
     <div class="full"><label>Save clips to</label><input id="s_output_dir"></div>
@@ -190,7 +199,8 @@ async function refreshStatus() {
     const p = (ok, t) => `<span class="pill ${ok ? "ok" : "bad"}">${t}</span>`;
     $("status").innerHTML =
       (s.provider === "claude" ? p(s.claude_key, "Claude " + (s.claude_key ? "ready" : "needs key"))
-                               : p(s.ollama_running, s.ollama_running ? "Ollama running" : "Ollama not running")) +
+        : !s.ollama_running ? p(false, "Ollama not running")
+        : p(s.ollama_model_present, s.ollama_model_present ? "Local AI ready" : "Model not downloaded (Settings)")) +
       p(s.ffmpeg, "ffmpeg") + p(s.deno, "deno");
   } catch (e) {}
 }
@@ -349,6 +359,22 @@ function toggleProvider() {
   document.querySelectorAll(".claude-only").forEach(x => x.classList.toggle("hidden", p !== "claude"));
 }
 $("s_provider").onchange = toggleProvider;
+$("pullBtn").onclick = async () => {
+  const model = $("s_ollama_model").value, st = $("pullStatus");
+  $("pullBtn").disabled = true; st.textContent = "Starting download…";
+  try {
+    const { job } = await api("/api/ollama/pull", { model });
+    while (true) {
+      await new Promise(r => setTimeout(r, 1000));
+      const j = await api("/api/job/" + job);
+      const pct = (j.progress || {}).pct;
+      st.textContent = (j.log[j.log.length - 1] || "") + (pct ? `  ${pct}%` : "");
+      if (j.status === "done") { st.textContent = model + " is ready ✓"; break; }
+      if (j.status === "error") { st.textContent = j.error; break; }
+    }
+  } catch (e) { st.textContent = e.message; }
+  $("pullBtn").disabled = false; refreshStatus();
+};
 $("openSettings").onclick = async () => {
   const s = await api("/api/settings");
   FIELDS.forEach(f => { $("s_" + f).value = s[f] ?? ""; });
